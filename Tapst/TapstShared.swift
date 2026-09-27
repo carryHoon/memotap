@@ -266,7 +266,7 @@ enum TapstStorage {
         return tasks
     }
 
-    // MARK: Timetable (schedule) — independent store, Pro-only
+    // MARK: Timetable (schedule) — independent store, Pro-only (temporarily free: `scheduleIsFree`)
 
     private static let scheduleKey = "tapst.schedule"
 
@@ -392,6 +392,14 @@ enum TapstStorage {
         set { defaults.set(newValue, forKey: "tapst.isPro") }
     }
 
+    /// TEMP (무료 오픈): 시간표를 Pro 없이 모두에게 열어 둔다. 사용자 피드백을 모은 뒤
+    /// 다시 Pro 전용으로 돌리려면 이 값만 `false`로 바꾸면 된다 (탭 잠금 · 잠금화면 카드 ·
+    /// Pro 화면/설정 문구가 모두 이 값을 따른다).
+    static let scheduleIsFree = true
+
+    /// Whether the 시간표 feature is usable. Every timetable gate checks this, not `isPro`.
+    static var scheduleUnlocked: Bool { scheduleIsFree || isPro }
+
     /// Rows drawn on the Lock Screen card before the "+N" badge.
     static var lockScreenLimit: Int { isPro ? 6 : 3 }
 
@@ -460,11 +468,11 @@ enum TapstStorage {
     }
 
     /// Which card the Lock Screen shows: "tasks" (default, free) or "schedule"
-    /// (Pro timetable). Falls back to "tasks" if the user isn't Pro.
+    /// (timetable). Falls back to "tasks" if the timetable is locked (see `scheduleUnlocked`).
     static var lockScreenCardMode: String {
         get {
             let raw = defaults.string(forKey: "tapst.cardMode") ?? "tasks"
-            return (raw == "schedule" && isPro) ? "schedule" : "tasks"
+            return (raw == "schedule" && scheduleUnlocked) ? "schedule" : "tasks"
         }
         set { defaults.set(newValue, forKey: "tapst.cardMode") }
     }

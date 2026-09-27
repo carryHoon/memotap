@@ -2,7 +2,7 @@
 //  ScheduleView.swift
 //  Tapst (MemoTap)
 //
-//  시간표 (timetable) tab — Pro only. A weekly plan: pick a weekday at the top,
+//  시간표 (timetable) tab — Pro only (temporarily free via `TapstStorage.scheduleIsFree`). A weekly plan: pick a weekday at the top,
 //  add what to do and at what time for that day. Weekdays toggled "매주 표시" show
 //  their schedule on the Lock Screen automatically on that day. Input/editing is
 //  in-app only (no Back Tap).
@@ -41,7 +41,8 @@ struct ScheduleView: View {
     var body: some View {
         ZStack {
             Color(.systemBackground).ignoresSafeArea()
-            if pro.isPro { content } else { lockedState }
+            // TEMP: 시간표 무료 오픈 중 — `TapstStorage.scheduleIsFree`를 false로 바꾸면 다시 Pro 전용.
+            if TapstStorage.scheduleIsFree || pro.isPro { content } else { lockedState }
         }
         .task { await TapstLiveActivity.refresh() }
         .onChange(of: scenePhase) { _, phase in

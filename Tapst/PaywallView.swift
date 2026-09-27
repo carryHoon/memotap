@@ -20,7 +20,10 @@ struct PaywallView: View {
         ("clock", String(localized: "요일별 시간표 자동화")),
         ("paintpalette.fill", String(localized: "다양한 테마 지원 (카드·텍스트 색상)")),
         ("textformat", String(localized: "글꼴 · 굵기 선택"))
-    ]
+    ].filter { f in
+        // TEMP: 시간표 무료 오픈 중에는 Pro 혜택에서 시간표 항목을 숨긴다 (`TapstStorage.scheduleIsFree`).
+        !(TapstStorage.scheduleIsFree && f.icon == "clock")
+    }
 
     var body: some View {
         ZStack {
@@ -66,7 +69,10 @@ struct PaywallView: View {
             Text("메모탭 Pro")
                 .font(.system(size: 30, weight: .bold))
                 .foregroundStyle(.primary)
-            Text("메모 무제한, 요일별 시간표, 나만의 스타일로.")
+            // TEMP: 시간표 무료 오픈 중 — 부제에서 시간표를 뺀다.
+            Text(TapstStorage.scheduleIsFree
+                 ? "메모 무제한, 나만의 스타일로."
+                 : "메모 무제한, 요일별 시간표, 나만의 스타일로.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }

@@ -56,7 +56,10 @@ struct SettingsView: View {
                 Text(store.isPro ? "메모탭 Pro 사용 중" : "메모탭 Pro 업그레이드 하기")
                     .font(.headline)
                     .foregroundStyle(.primary)
-                Text(store.isPro ? "모든 기능이 열려 있어요" : "메모 무제한 · 요일별 시간표 · 테마 · 글꼴")
+                // TEMP: 시간표 무료 오픈 중에는 Pro 혜택 목록에서 시간표를 뺀다.
+                Text(store.isPro ? "모든 기능이 열려 있어요"
+                     : TapstStorage.scheduleIsFree ? "메모 무제한 · 테마 · 글꼴"
+                     : "메모 무제한 · 요일별 시간표 · 테마 · 글꼴")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -82,15 +85,15 @@ struct ConvenienceSettingsView: View {
 
     var body: some View {
         List {
-            // Which card the Lock Screen shows — 시간표 is Pro.
+            // Which card the Lock Screen shows — 시간표 is Pro (temporarily free: `scheduleIsFree`).
             Section {
                 Picker("잠금화면 카드", selection: $cardMode) {
                     Text("할일").tag("tasks")
                     Text("시간표").tag("schedule")
                 }
                 .onChange(of: cardMode) { _, v in
-                    // 시간표 requires Pro; otherwise revert and offer the paywall.
-                    if v == "schedule" && !store.isPro {
+                    // 시간표 requires Pro (unless free); otherwise revert and offer the paywall.
+                    if v == "schedule" && !(TapstStorage.scheduleIsFree || store.isPro) {
                         cardMode = "tasks"
                         showPaywall = true
                         return
@@ -101,7 +104,11 @@ struct ConvenienceSettingsView: View {
             } header: {
                 Text("잠금화면 카드")
             } footer: {
-                Text("잠금화면에 표시할 카드를 선택해요. 시간표는 메모탭 Pro 전용이에요.")
+                if TapstStorage.scheduleIsFree {
+                    Text("잠금화면에 표시할 카드를 선택해요.")
+                } else {
+                    Text("잠금화면에 표시할 카드를 선택해요. 시간표는 메모탭 Pro 전용이에요.")
+                }
             }
 
             Section {
