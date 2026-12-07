@@ -12,6 +12,7 @@ import SwiftUI
 struct DesignSettingsView: View {
     @State private var store = ProStore.shared
     @State private var showPaywall = false
+    @State private var applyTask: Task<Void, Never>?
 
     @State private var textScale: Double = TapstStorage.textScale
     @State private var markScale: Double = TapstStorage.markScale
@@ -35,7 +36,7 @@ struct DesignSettingsView: View {
             Section {
                 HStack(spacing: 12) {
                     Text("가").font(.footnote).foregroundStyle(.secondary)
-                    Slider(value: $textScale, in: 0.85...1.25, step: 0.05)
+                    Slider(value: $textScale, in: 0.75...1.25, step: 0.05)
                         .onChange(of: textScale) { _, v in
                             TapstStorage.textScale = v; apply()
                         }
@@ -241,8 +242,16 @@ struct DesignSettingsView: View {
         fontBold = TapstStorage.fontBold
     }
 
+    /// Dragging a slider fires many changes in a row; separate concurrent refreshes
+    /// could land out of order and leave the card on an older size. Debounce so
+    /// only the latest value is pushed to the Live Activity.
     private func apply() {
-        Task { await TapstLiveActivity.refresh() }
+        applyTask?.cancel()
+        applyTask = Task {
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            await TapstLiveActivity.refresh()
+        }
     }
 }
 

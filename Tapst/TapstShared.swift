@@ -72,13 +72,15 @@ enum TapstDesignKit {
     }
 
     /// Resolves the memo font. "default" uses the system font (full weight
-    /// range); the others are bundled Korean fonts (Pro).
+    /// range); the others are bundled Korean fonts (Pro). Custom fonts use
+    /// `fixedSize` so, like the system font, only the in-app text-size setting
+    /// drives their size (`.custom(_:size:)` would also follow Dynamic Type).
     static func memoFont(_ raw: String, size: CGFloat, bold: Bool) -> Font {
         switch raw {
-        case "myeongjo": return .custom("NanumMyeongjo", size: size).weight(bold ? .bold : .regular)
-        case "jua":      return .custom("Jua-Regular", size: size)
-        case "pen":      return .custom("NanumPen-Regular", size: size)
-        case "dohyeon":  return .custom("DoHyeon-Regular", size: size)
+        case "myeongjo": return .custom("NanumMyeongjo", fixedSize: size).weight(bold ? .bold : .regular)
+        case "jua":      return .custom("Jua-Regular", fixedSize: size)
+        case "pen":      return .custom("NanumPen-Regular", fixedSize: size)
+        case "dohyeon":  return .custom("DoHyeon-Regular", fixedSize: size)
         default:         return .system(size: size, weight: bold ? .black : .semibold)
         }
     }
@@ -411,7 +413,7 @@ enum TapstStorage {
             let v = defaults.double(forKey: "tapst.textScale")
             return v == 0 ? 1.0 : v
         }
-        set { defaults.set(min(1.25, max(0.85, newValue)), forKey: "tapst.textScale") }
+        set { defaults.set(min(1.25, max(0.75, newValue)), forKey: "tapst.textScale") }
     }
 
     /// Lock Screen completion-mark scale, independent of text size. Free (Basic).
@@ -491,7 +493,21 @@ enum TapstLiveActivity {
     /// update — starting a fresh one only works from the foreground.
     static func refresh() async {
         let tasks = TapstStorage.load()
-        let activities = Activity<TapstActivityAttributes>.activities
+        // An activity the system ended (8-hour limit) can linger on the Lock Screen
+        // and in `activities`, but it silently ignores updates — so settings like
+        // text size never reach the card. Clear those and only update live ones;
+        // a fresh card is requested below if none is left.
+        var activities: [Activity<TapstActivityAttributes>] = []
+        for activity in Activity<TapstActivityAttributes>.activities {
+            switch activity.activityState {
+            case .active, .stale:
+                activities.append(activity)
+            case .ended:
+                await activity.end(nil, dismissalPolicy: .immediate)
+            default:
+                break
+            }
+        }
         let enabled = ActivityAuthorizationInfo().areActivitiesEnabled
 
         // The active card decides what "empty" means (tasks vs today's timetable).
