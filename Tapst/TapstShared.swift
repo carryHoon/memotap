@@ -247,14 +247,17 @@ enum TapstStorage {
         guard !trimmed.isEmpty, tasks.count < maxMemos else { return tasks }
         tasks.append(TapstTask(text: trimmed))
         save(tasks)
+        TapstEngagement.recordMemoAdded()
         return tasks
     }
 
     @discardableResult
     static func remove(id: String) -> [TapstTask] {
         var tasks = load()
+        let before = tasks.count
         tasks.removeAll { $0.id.uuidString == id }
         save(tasks)
+        if tasks.count < before { TapstEngagement.recordActivity() }
         return tasks
     }
 
@@ -578,6 +581,54 @@ enum TapstLiveActivity {
         var state = TapstActivityAttributes.ContentState.current(tasks: TapstStorage.load())
         state.completingIDs = [id]
         await activity.update(ActivityContent(state: state, staleDate: nil))
+    }
+}
+
+// MARK: - Engagement (App Store review prompt)
+
+/// Usage signals for deciding when to ask for an App Store review. Recorded in
+/// the App Group from every entry point (in-app, Back Tap intent, Lock Screen
+/// complete button) because most real usage happens outside the app. Only the
+/// app reads these (`ReviewPrompter`) — the prompt itself is never shown from
+/// an intent or the widget.
+enum TapstEngagement {
+    private static let firstUseKey = "tapst.review.firstUseDate"
+    private static let lastActiveDayKey = "tapst.review.lastActiveDay"
+    private static let activeDaysKey = "tapst.review.activeDays"
+    private static let memosAddedKey = "tapst.review.memosAdded"
+    private static let lastPromptDateKey = "tapst.review.lastPromptDate"
+    private static let lastPromptVersionKey = "tapst.review.lastPromptVersion"
+
+    private static var defaults: UserDefaults { TapstStorage.defaults }
+
+    /// First day we saw any usage (existing users start counting from this update).
+    static var firstUseDate: Date? { defaults.object(forKey: firstUseKey) as? Date }
+    /// Number of distinct calendar days with at least one add/complete.
+    static var activeDays: Int { defaults.integer(forKey: activeDaysKey) }
+    /// Total memos successfully added (any entry point).
+    static var memosAdded: Int { defaults.integer(forKey: memosAddedKey) }
+
+    static var lastPromptDate: Date? {
+        get { defaults.object(forKey: lastPromptDateKey) as? Date }
+        set { defaults.set(newValue, forKey: lastPromptDateKey) }
+    }
+    static var lastPromptVersion: String? {
+        get { defaults.string(forKey: lastPromptVersionKey) }
+        set { defaults.set(newValue, forKey: lastPromptVersionKey) }
+    }
+
+    static func recordMemoAdded() {
+        defaults.set(memosAdded + 1, forKey: memosAddedKey)
+        recordActivity()
+    }
+
+    /// Marks today as an active day (counted once per calendar day).
+    static func recordActivity(now: Date = Date()) {
+        let today = Calendar.current.startOfDay(for: now)
+        if firstUseDate == nil { defaults.set(today, forKey: firstUseKey) }
+        if let last = defaults.object(forKey: lastActiveDayKey) as? Date, last >= today { return }
+        defaults.set(today, forKey: lastActiveDayKey)
+        defaults.set(activeDays + 1, forKey: activeDaysKey)
     }
 }
 

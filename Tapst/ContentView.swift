@@ -5,10 +5,13 @@
 //  Created by MacH on 9/10/26.
 //
 
+import StoreKit
 import SwiftUI
 
 struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.requestReview) private var requestReview
+    @State private var reviewTask: Task<Void, Never>?
     @State private var store = TaskStore.shared
     @State private var draft = ""
     @State private var showPaywall = false
@@ -43,10 +46,17 @@ struct ContentView: View {
         // Establish the Lock Screen Live Activity while the app is in the
         // foreground so later Back Tap adds can update it from the background.
         .task { await TapstLiveActivity.refresh() }
+        // Most usage happens on the Lock Screen, so opening the app is the main
+        // chance to ask engaged users — after a pause, never right at launch.
+        .onAppear { requestReviewIfAppropriate(after: 3) }
+        .onDisappear { reviewTask?.cancel() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 store.reload()
                 Task { await TapstLiveActivity.refresh() }
+                requestReviewIfAppropriate(after: 3)
+            } else {
+                reviewTask?.cancel()
             }
         }
         .sheet(isPresented: $showPaywall) { PaywallView() }
@@ -101,6 +111,7 @@ struct ContentView: View {
                         // Circle = complete/remove (unchanged behavior).
                         Button {
                             withAnimation(.snappy) { store.remove(task) }
+                            requestReviewIfAppropriate(after: 1.5)
                         } label: {
                             Circle()
                                 .strokeBorder(.primary.opacity(0.85), lineWidth: 2.5)
@@ -164,6 +175,23 @@ struct ContentView: View {
         withAnimation(.snappy) { store.add(text) }
         // Keep the keyboard up so the next memo can be typed with no delay.
         inputFocused = true
+    }
+
+    /// Asks engaged users (see `ReviewPrompter`) for a review at a calm moment:
+    /// returning to the app, or right after completing a memo. Cancelled if the
+    /// user starts typing/editing, opens the paywall, switches tab, or leaves.
+    private func requestReviewIfAppropriate(after seconds: Double) {
+        guard ReviewPrompter.isEligible() else { return }
+        reviewTask?.cancel()
+        reviewTask = Task {
+            // Let the screen (or the completion animation) settle first.
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled, scenePhase == .active, !showPaywall,
+                  !inputFocused, editingID == nil,
+                  ReviewPrompter.isEligible() else { return }
+            ReviewPrompter.markPrompted()
+            requestReview()
+        }
     }
 }
 
