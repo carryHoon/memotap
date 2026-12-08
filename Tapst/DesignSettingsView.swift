@@ -17,10 +17,11 @@ struct DesignSettingsView: View {
     @State private var textScale: Double = TapstStorage.textScale
     @State private var markScale: Double = TapstStorage.markScale
     @State private var markShapeRaw: String = TapstStorage.markShapeRaw
-    @State private var themeColorID: String = TapstStorage.themeColorID
-    @State private var textColorID: String = TapstStorage.textColorID
-    @State private var fontDesign: String = TapstStorage.fontDesignRaw
-    @State private var fontBold: Bool = TapstStorage.fontBold
+    // Pro styling shows what's actually applied (free defaults once Pro lapses).
+    @State private var themeColorID: String = TapstStorage.effectiveThemeColorID
+    @State private var textColorID: String = TapstStorage.effectiveTextColorID
+    @State private var fontDesign: String = TapstStorage.effectiveFontDesignRaw
+    @State private var fontBold: Bool = TapstStorage.effectiveFontBold
 
     private let fontDesigns: [(id: String, name: String)] = [
         ("default", "기본"), ("myeongjo", "명조"), ("jua", "둥근"),
@@ -158,12 +159,13 @@ struct DesignSettingsView: View {
                     ForEach(fontDesigns, id: \.id) { Text(LocalizedStringKey($0.name)).tag($0.id) }
                 }
                 .onChange(of: fontDesign) { _, v in
-                    guard gateProChange() else { return }
+                    // Ignore programmatic syncs (reload/revert) — only gate real picks.
+                    guard v != TapstStorage.effectiveFontDesignRaw, gateProChange() else { return }
                     TapstStorage.fontDesignRaw = v; apply()
                 }
                 Toggle("굵게", isOn: $fontBold)
                     .onChange(of: fontBold) { _, v in
-                        guard gateProChange() else { return }
+                        guard v != TapstStorage.effectiveFontBold, gateProChange() else { return }
                         TapstStorage.fontBold = v; apply()
                     }
             } header: {
@@ -173,6 +175,9 @@ struct DesignSettingsView: View {
             .opacity(store.isPro ? 1 : 0.5)
         }
         .onAppear { reloadFromStorage() }
+        // Purchase/restore or expiry while this screen is open: show the styling
+        // that now applies (re-subscribing brings back the saved picks).
+        .onChange(of: store.isPro) { _, _ in reloadFromStorage() }
         .navigationTitle("디자인")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showPaywall) { PaywallView() }
@@ -224,10 +229,10 @@ struct DesignSettingsView: View {
     private func gateProChange() -> Bool {
         if store.isPro { return true }
         // revert any optimistic UI change
-        themeColorID = TapstStorage.themeColorID
-        textColorID = TapstStorage.textColorID
-        fontDesign = TapstStorage.fontDesignRaw
-        fontBold = TapstStorage.fontBold
+        themeColorID = TapstStorage.effectiveThemeColorID
+        textColorID = TapstStorage.effectiveTextColorID
+        fontDesign = TapstStorage.effectiveFontDesignRaw
+        fontBold = TapstStorage.effectiveFontBold
         showPaywall = true
         return false
     }
@@ -236,10 +241,10 @@ struct DesignSettingsView: View {
         textScale = TapstStorage.textScale
         markScale = TapstStorage.markScale
         markShapeRaw = TapstStorage.markShapeRaw
-        themeColorID = TapstStorage.themeColorID
-        textColorID = TapstStorage.textColorID
-        fontDesign = TapstStorage.fontDesignRaw
-        fontBold = TapstStorage.fontBold
+        themeColorID = TapstStorage.effectiveThemeColorID
+        textColorID = TapstStorage.effectiveTextColorID
+        fontDesign = TapstStorage.effectiveFontDesignRaw
+        fontBold = TapstStorage.effectiveFontBold
     }
 
     /// Dragging a slider fires many changes in a row; separate concurrent refreshes

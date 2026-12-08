@@ -195,10 +195,10 @@ extension TapstActivityAttributes.ContentState {
     static func current(tasks: [TapstTask]) -> Self {
         .init(
             tasks: tasks,
-            themeColorID: TapstStorage.themeColorID,
-            textColorID: TapstStorage.textColorID,
-            fontDesignRaw: TapstStorage.fontDesignRaw,
-            fontBold: TapstStorage.fontBold,
+            themeColorID: TapstStorage.effectiveThemeColorID,
+            textColorID: TapstStorage.effectiveTextColorID,
+            fontDesignRaw: TapstStorage.effectiveFontDesignRaw,
+            fontBold: TapstStorage.effectiveFontBold,
             textScale: TapstStorage.textScale,
             markScale: TapstStorage.markScale,
             markShapeRaw: TapstStorage.markShapeRaw,
@@ -456,6 +456,13 @@ enum TapstStorage {
         set { defaults.set(newValue, forKey: "tapst.fontBold") }
     }
 
+    // Pro styling actually applied. When Pro lapses these fall back to the free
+    // defaults, but the stored picks above are kept so re-subscribing restores them.
+    static var effectiveThemeColorID: String { isPro ? themeColorID : "graphite" }
+    static var effectiveTextColorID: String { isPro ? textColorID : "white" }
+    static var effectiveFontDesignRaw: String { isPro ? fontDesignRaw : "default" }
+    static var effectiveFontBold: Bool { isPro && fontBold }
+
     // MARK: Convenience (Basic — free)
 
     /// Hides custom content in the Dynamic Island compact/minimal presentation.
@@ -535,7 +542,7 @@ enum TapstLiveActivity {
 
         let content = ActivityContent(
             state: TapstActivityAttributes.ContentState.current(tasks: tasks),
-            staleDate: nil
+            staleDate: TapstStorage.lockScreenCardMode == "schedule" ? nextMidnight() : nil
         )
 
         if let existing = activities.first {
@@ -551,6 +558,14 @@ enum TapstLiveActivity {
                 print("TAPST_LA: request failed: \(error)")
             }
         }
+    }
+
+    /// The timetable card picks *today's* rows when it renders, but a Live Activity
+    /// only re-renders on updates. Going stale at midnight makes the system redraw
+    /// the card then, so it flips to the new day without the app running.
+    private static func nextMidnight(after now: Date = Date()) -> Date? {
+        let cal = Calendar.current
+        return cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: now))
     }
 
     /// Flashes a checkmark on a single task's mark (without removing it yet) to

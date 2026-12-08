@@ -34,6 +34,8 @@ struct MainTabView: View {
             if phase == .active {
                 TaskStore.shared.reload()
                 Task { await TapstLiveActivity.refresh() }
+                // Catch a subscription that lapsed (or renewed) while the app was closed.
+                Task { await ProStore.shared.refreshEntitlement() }
             }
         }
         .fullScreenCover(isPresented: .init(
