@@ -13,6 +13,7 @@ import AppIntents
 import ActivityKit
 import SwiftUI
 import CoreText
+import WidgetKit
 
 // MARK: - Bundled Korean fonts (OFL, commercial-use OK)
 
@@ -492,6 +493,10 @@ enum TapstLiveActivity {
     /// tasks so that background adds (Back Tap) always have an activity to
     /// update — starting a fresh one only works from the foreground.
     static func refresh() async {
+        // The quick-add widget shows the memo count; every data change funnels
+        // through here, so reload it too (otherwise the count goes stale).
+        WidgetCenter.shared.reloadAllTimelines()
+
         let tasks = TapstStorage.load()
         // An activity the system ended (8-hour limit) can linger on the Lock Screen
         // and in `activities`, but it silently ignores updates — so settings like
@@ -507,6 +512,11 @@ enum TapstLiveActivity {
             default:
                 break
             }
+        }
+        // Only one card should ever exist. If overlapping refreshes both requested
+        // one, keep the first and end the extras so they don't linger un-updated.
+        while activities.count > 1 {
+            await activities.removeLast().end(nil, dismissalPolicy: .immediate)
         }
         let enabled = ActivityAuthorizationInfo().areActivitiesEnabled
 
@@ -546,7 +556,10 @@ enum TapstLiveActivity {
     /// Flashes a checkmark on a single task's mark (without removing it yet) to
     /// give a "done" beat before `CompleteTaskIntent` deletes it.
     static func showCompleting(id: String) async {
-        guard let activity = Activity<TapstActivityAttributes>.activities.first else { return }
+        // Skip cards the system already ended — they silently ignore updates.
+        guard let activity = Activity<TapstActivityAttributes>.activities.first(where: {
+            $0.activityState == .active || $0.activityState == .stale
+        }) else { return }
         var state = TapstActivityAttributes.ContentState.current(tasks: TapstStorage.load())
         state.completingIDs = [id]
         await activity.update(ActivityContent(state: state, staleDate: nil))

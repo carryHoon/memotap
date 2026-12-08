@@ -88,9 +88,13 @@ final class ProStore {
     }
 
     func purchase(_ plan: ProPlan) async {
-        guard let product = product(for: plan) else { return }
+        guard !purchasing else { return }
         purchasing = true
         defer { purchasing = false }
+        // Products may have failed to load at launch (e.g. offline) — retry once
+        // so the purchase button doesn't silently do nothing.
+        if product(for: plan) == nil { await loadProducts() }
+        guard let product = product(for: plan) else { return }
         do {
             let result = try await product.purchase()
             switch result {

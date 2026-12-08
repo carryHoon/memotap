@@ -52,8 +52,11 @@ enum GuideTopic: String, Identifiable, CaseIterable {
         case .tap: base = "guide_tap"
         case .shortcut: base = "guide_shortcut"
         }
-        // If the device's language has a matching localized clip, use it.
-        if let lang = Locale.current.language.languageCode?.identifier {
+        // Match the language the app UI actually resolved to (ko/en), not the raw
+        // device language — e.g. a Japanese device shows the English UI, so it
+        // should get the English clip rather than the base (Korean) one.
+        if let resolved = Bundle.main.preferredLocalizations.first,
+           let lang = Locale(identifier: resolved).language.languageCode?.identifier {
             let localized = "\(base)_\(lang)"
             if Bundle.main.url(forResource: localized, withExtension: "mov") != nil {
                 return localized

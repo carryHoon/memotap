@@ -77,14 +77,22 @@ struct TapstWidgetLiveActivity: Widget {
                 }
             } compactTrailing: {
                 if !context.state.hideDynamicIsland {
-                    Text("\(context.state.tasks.count)").fontWeight(.semibold)
+                    Text("\(Self.badgeCount(context.state))").fontWeight(.semibold)
                 }
             } minimal: {
                 if !context.state.hideDynamicIsland {
-                    Text("\(context.state.tasks.count)")
+                    Text("\(Self.badgeCount(context.state))")
                 }
             }
         }
+    }
+
+    /// Count for the compact island: matches whichever card the Lock Screen shows
+    /// (today's timetable rows in schedule mode, otherwise memos).
+    private static func badgeCount(_ state: TapstActivityAttributes.ContentState) -> Int {
+        guard state.mode == "schedule" else { return state.tasks.count }
+        return TapstStorage.lockScreenScheduleItems(from: state.schedule,
+                                                    enabled: state.scheduleWeekdays).count
     }
 }
 

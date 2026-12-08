@@ -144,15 +144,16 @@ struct ContentView: View {
     }
 
     private func commitEditing() {
-        guard let id = editingID,
-              let task = store.tasks.first(where: { $0.id == id }) else { return }
-        editingID = nil
+        guard let id = editingID else { return }
+        editingID = nil // also clears a stale id if the memo was completed mid-edit
+        guard let task = store.tasks.first(where: { $0.id == id }),
+              task.text != editText else { return }
         store.updateText(task, to: editText)
     }
 
     private func addDraft() {
         guard !draft.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        // Basic is limited to 5 memos — offer Pro instead of silently failing.
+        // Basic is limited to 3 memos — offer Pro instead of silently failing.
         guard TapstStorage.canAddMore() else {
             inputFocused = false
             showPaywall = true
