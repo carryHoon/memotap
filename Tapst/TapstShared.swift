@@ -237,7 +237,8 @@ enum TapstStorage {
     }
 
     /// Basic can keep up to 3 memos; Pro is unlimited.
-    static var maxMemos: Int { isPro ? Int.max : 3 }
+    static let freeMemoLimit = 3
+    static var maxMemos: Int { isPro ? Int.max : freeMemoLimit }
     static func canAddMore() -> Bool { load().count < maxMemos }
 
     @discardableResult
@@ -654,11 +655,26 @@ struct AddTaskIntent: LiveActivityIntent {
 
     func perform() async throws -> some IntentResult {
         print("TAPST_LA: AddTaskIntent text=\"\(text)\"")
+        // Basic is full: tell the user politely instead of silently dropping the
+        // memo. Thrown (not a dialog) so successful adds stay banner-free.
+        guard TapstStorage.canAddMore() else { throw AddTaskError.memoLimitReached }
         TapstStorage.add(text)
         // refresh() updates the existing card (fast) or creates one if none
         // exists — a LiveActivityIntent can start the card from the Lock Screen.
         await TapstLiveActivity.refresh()
         return .result()
+    }
+}
+
+/// Shown by Shortcuts (Back Tap / Lock Screen / Control Center) when an add fails.
+enum AddTaskError: Error, CustomLocalizedStringResourceConvertible {
+    case memoLimitReached
+
+    var localizedStringResource: LocalizedStringResource {
+        switch self {
+        case .memoLimitReached:
+            "메모는 무료로 \(TapstStorage.freeMemoLimit)개까지 보관할 수 있어요. 방금 작성한 메모는 저장되지 않았어요. 메모 하나를 완료하거나 메모탭 Pro로 업그레이드해 주세요."
+        }
     }
 }
 
