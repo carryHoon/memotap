@@ -9,7 +9,10 @@ import SwiftUI
 
 @main
 struct TapstApp: App {
-    init() { TapstFonts.registerIfNeeded() }
+    init() {
+        TapstFonts.registerIfNeeded()
+        TapstLiveRelay.start()
+    }
 
     var body: some Scene {
         WindowGroup {

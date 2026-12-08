@@ -187,6 +187,33 @@ struct TapstActivityAttributes: ActivityAttributes {
         // Transient: task ids currently showing the "completed" checkmark just
         // before they're removed, so tapping a row gives a visible "done" beat.
         var completingIDs: [String] = []
+        // Set (seconds since 1970) only on a card the relay server started by push,
+        // so the app can recognise and adopt it. Cards the app builds leave it nil.
+        var relayStartedAt: Double? = nil
+    }
+}
+
+extension TapstActivityAttributes.ContentState {
+    // Tolerant decode: a card started by push carries only a few fields, so every
+    // missing one falls back to its default instead of failing the whole card.
+    // (In an extension so the memberwise initializer stays available.)
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        tasks = try c.decodeIfPresent([TapstTask].self, forKey: .tasks) ?? []
+        themeColorID = try c.decodeIfPresent(String.self, forKey: .themeColorID) ?? "graphite"
+        textColorID = try c.decodeIfPresent(String.self, forKey: .textColorID) ?? "white"
+        fontDesignRaw = try c.decodeIfPresent(String.self, forKey: .fontDesignRaw) ?? "default"
+        fontBold = try c.decodeIfPresent(Bool.self, forKey: .fontBold) ?? false
+        textScale = try c.decodeIfPresent(Double.self, forKey: .textScale) ?? 1.0
+        markScale = try c.decodeIfPresent(Double.self, forKey: .markScale) ?? 1.0
+        markShapeRaw = try c.decodeIfPresent(String.self, forKey: .markShapeRaw) ?? "circle"
+        limit = try c.decodeIfPresent(Int.self, forKey: .limit) ?? 5
+        hideDynamicIsland = try c.decodeIfPresent(Bool.self, forKey: .hideDynamicIsland) ?? false
+        mode = try c.decodeIfPresent(String.self, forKey: .mode) ?? "tasks"
+        schedule = try c.decodeIfPresent([TapstScheduleItem].self, forKey: .schedule) ?? []
+        scheduleWeekdays = try c.decodeIfPresent([Int].self, forKey: .scheduleWeekdays) ?? []
+        completingIDs = try c.decodeIfPresent([String].self, forKey: .completingIDs) ?? []
+        relayStartedAt = try c.decodeIfPresent(Double.self, forKey: .relayStartedAt)
     }
 }
 
@@ -490,6 +517,21 @@ enum TapstStorage {
         }
         set { defaults.set(newValue, forKey: "tapst.cardMode") }
     }
+
+    // MARK: Live Activity tracking (8-hour relay)
+
+    /// Id of the card the app currently treats as the one to keep and update.
+    static var currentActivityID: String? {
+        get { defaults.string(forKey: "tapst.activityID") }
+        set { defaults.set(newValue, forKey: "tapst.activityID") }
+    }
+
+    /// When the current card started. ActivityKit ends a card 8 hours after it
+    /// starts (updates don't extend it), so the relay times its hand-off from this.
+    static var activityStartedAt: Date? {
+        get { defaults.object(forKey: "tapst.activityStartedAt") as? Date }
+        set { defaults.set(newValue, forKey: "tapst.activityStartedAt") }
+    }
 }
 
 // MARK: - Live Activity manager
@@ -497,6 +539,10 @@ enum TapstStorage {
 /// Starts, updates, or ends the Lock Screen checklist Live Activity so it always
 /// mirrors the current task list.
 enum TapstLiveActivity {
+    /// Called after every refresh so the app can tell the relay server about the
+    /// current card (see `TapstLiveRelay`). Nil in the widget and when the relay is off.
+    static var syncHook: (() -> Void)?
+
     /// Async so callers can `await` the ActivityKit work. Background App Intents
     /// must await this — otherwise the process can be suspended before the
     /// Lock Screen update lands.
@@ -504,6 +550,7 @@ enum TapstLiveActivity {
     /// tasks so that background adds (Back Tap) always have an activity to
     /// update — starting a fresh one only works from the foreground.
     static func refresh() async {
+        defer { syncHook?() }
         // The quick-add widget shows the memo count; every data change funnels
         // through here, so reload it too (otherwise the count goes stale).
         WidgetCenter.shared.reloadAllTimelines()
@@ -524,10 +571,21 @@ enum TapstLiveActivity {
                 break
             }
         }
-        // Only one card should ever exist. If overlapping refreshes both requested
-        // one, keep the first and end the extras so they don't linger un-updated.
+        // Only one card should ever exist. Keep the newest — a card the relay just
+        // started by push, else the one we track — and end the rest (overlapping
+        // refreshes, or the old card the relay card is taking over from).
+        if let newest = activities.indices.max(by: { startRank(activities[$0]) < startRank(activities[$1]) }) {
+            activities.swapAt(0, newest)
+        }
         while activities.count > 1 {
             await activities.removeLast().end(nil, dismissalPolicy: .immediate)
+        }
+        // Adopt a relay-started card: remember it so later refreshes keep it and
+        // the next hand-off is timed from its start.
+        if let card = activities.first, card.id != TapstStorage.currentActivityID,
+           let relayStart = card.content.state.relayStartedAt {
+            TapstStorage.currentActivityID = card.id
+            TapstStorage.activityStartedAt = Date(timeIntervalSince1970: relayStart)
         }
         let enabled = ActivityAuthorizationInfo().areActivitiesEnabled
 
@@ -554,14 +612,26 @@ enum TapstLiveActivity {
         } else {
             guard enabled else { return }
             do {
-                let _ = try Activity.request(
+                let activity = try Activity.request(
                     attributes: TapstActivityAttributes(),
                     content: content
                 )
+                TapstStorage.currentActivityID = activity.id
+                TapstStorage.activityStartedAt = Date()
             } catch {
                 print("TAPST_LA: request failed: \(error)")
             }
         }
+    }
+
+    /// Orders cards by start: a relay-started card by its pushed start time, the
+    /// tracked card by its recorded start, anything else as oldest.
+    private static func startRank(_ activity: Activity<TapstActivityAttributes>) -> Double {
+        if let relayStart = activity.content.state.relayStartedAt { return relayStart }
+        if activity.id == TapstStorage.currentActivityID {
+            return TapstStorage.activityStartedAt?.timeIntervalSince1970 ?? 0
+        }
+        return -1
     }
 
     /// The timetable card picks *today's* rows when it renders, but a Live Activity
