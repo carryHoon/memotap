@@ -11,7 +11,7 @@
 //     lines next to it → a y-position ↔ time-of-day mapping.
 //  3. Scan each weekday column for colored blocks (the classes) → exact top edge = start time.
 //  4. OCR each block on its own crop: the larger leading line(s) are the class name,
-//     the rest is the location, from which the room number is extracted.
+//     the rest is the location, normalized to a compact "건물 호실" form.
 //
 
 import Foundation
@@ -128,12 +128,9 @@ nonisolated enum TimetableImageParser {
             return pixelRect(box, imageSize)
         }
 
-        /// Average width of the Hangul syllables in this line (nil if none).
-        var hangulWidth: CGFloat? {
-            let widths = text.indices
-                .filter { text[$0].unicodeScalars.first.map { (0xAC00...0xD7A3).contains($0.value) } ?? false }
-                .map { rect(of: $0..<text.index(after: $0)).width }
-            return widths.isEmpty ? nil : widths.reduce(0, +) / CGFloat(widths.count)
+        /// Pixel rects of the characters matching `include`.
+        func glyphRects(_ include: (Character) -> Bool) -> [CGRect] {
+            text.indices.filter { include(text[$0]) }.map { rect(of: $0..<text.index(after: $0)) }
         }
     }
 
@@ -265,9 +262,13 @@ nonisolated enum TimetableImageParser {
             guard pointsPerHour > 5 else { return nil }
         }
 
-        /// Minutes since midnight, rounded to the nearest 5 minutes.
+        /// Minutes since midnight, rounded to the nearest 5 minutes. Block edges sit a few
+        /// pixels off the grid, so values within 3 minutes of a quarter hour snap to it
+        /// (10:32 → 10:30) while real off-quarter times (10:35, 9:50) are kept.
         func minutes(atY y: CGFloat) -> Int {
             let raw = (y - intercept) / pointsPerHour * 60
+            let quarter = (raw / 15).rounded() * 15
+            if abs(raw - quarter) <= 3 { return Int(quarter) }
             return Int((raw / 5).rounded()) * 5
         }
     }
@@ -370,33 +371,134 @@ nonisolated enum TimetableImageParser {
     }
 
     /// Reads one block: the leading line(s) set in the larger title font are the class
-    /// name; the rest is the location, reduced to its room number
-    /// ("정보과학관 21202 (이준호강의실)" → "21202").
+    /// name; the rest is the location, normalized by `compactLocation(from:)`.
     private static func classText(in crop: CGImage) throws -> (title: String, room: String) {
         let lines = try recognize(crop).sorted { $0.rect.minY < $1.rect.minY }
         guard let first = lines.first else { return ("", "") }
 
-        // Hangul glyphs are fixed-width, so their width tells the title font (bold,
-        // larger) from the location font far more reliably than OCR line heights.
-        let refWidth = lines.lazy.compactMap(\.hangulWidth).first
-        let titleCount = max(1, lines.prefix { line in
-            if let ref = refWidth, let w = line.hangulWidth { return w >= ref * 0.87 }
-            return line.rect.height >= first.rect.height * 0.85 // no Hangul: compare heights
+        // The title font is larger than the location font. Vision's boxes are too loose
+        // to tell them apart on short lines ("자1-301"), so measure the glyphs' ink height
+        // on the pixels instead — separately for Hangul and digits, whose heights differ.
+        let meter = Bitmap(crop).map(InkMeter.init)
+        let isHangul: (Character) -> Bool = { $0.unicodeScalars.first.map { (0xAC00...0xD7A3).contains($0.value) } ?? false }
+        let isDigit: (Character) -> Bool = { $0.isASCII && $0.isNumber }
+        let hangulInk = lines.map { meter?.inkHeight(of: $0.glyphRects(isHangul)) }
+        let digitInk = lines.map { meter?.inkHeight(of: $0.glyphRects(isDigit)) }
+        let refHangul = hangulInk.lazy.compactMap { $0 }.first
+        // Digit-to-Hangul height ratio of this font, from lines that have both.
+        let ratios = zip(hangulInk, digitInk).compactMap { h, d in h.flatMap { h in d.map { $0 / h } } }.sorted()
+        let digitRatio = ratios.isEmpty ? 0.85 : ratios[ratios.count / 2]
+
+        let titleCount = max(1, lines.indices.prefix { i in
+            let line = lines[i]
+            // A wrapped stray ")" continues the title, as does anything inside a title's
+            // still-open parenthesis (its last line may be clipped by the block's edge).
+            if !line.text.contains(where: { $0.isLetter || $0.isNumber }) { return true }
+            let before = lines[..<i].map(\.text).joined()
+            if before.filter({ $0 == "(" }).count > before.filter({ $0 == ")" }).count { return true }
+            if let ref = refHangul {
+                if let h = hangulInk[i] { return h >= ref * 0.9 }
+                // Digits only, e.g. a wrapped "2" in "거시경제이론 / 2 / 가천관-520".
+                if let d = digitInk[i] { return d >= ref * digitRatio * 0.9 }
+            }
+            return line.rect.height >= first.rect.height * 0.85 // nothing to measure: OCR heights
         }.count)
 
-        let title = lines.prefix(titleCount).map { $0.text.trimmingCharacters(in: .whitespaces) }.joined()
+        var title = lines.prefix(titleCount)
+            .map { line in meter.map { fixRomanNumerals(in: line, meter: $0) } ?? line.text }
+            .map { $0.trimmingCharacters(in: .whitespaces) }.joined()
+        // A wrapped closing ")" is easily missed by OCR: "건축설계IV(캡스톤디자인" → "…디자인)".
+        let unclosed = title.filter { $0 == "(" }.count - title.filter { $0 == ")" }.count
+        if unclosed > 0 { title += String(repeating: ")", count: unclosed) }
         let location = lines.dropFirst(titleCount).map { $0.text.trimmingCharacters(in: .whitespaces) }.joined()
-        return (title, roomNumber(from: location))
+        return (title, compactLocation(from: location))
     }
 
-    /// Last number-like token of the location, ignoring parenthesized notes.
-    static func roomNumber(from location: String) -> String {
-        let withoutNotes = location.replacingOccurrences(of: #"\([^)]*\)?"#, with: " ", options: .regularExpression)
-        let pattern = try? NSRegularExpression(pattern: #"[A-Za-z]*\d[\dA-Za-z\-]*"#)
-        let ns = withoutNotes as NSString
-        let matches = pattern?.matches(in: withoutNotes, range: NSRange(location: 0, length: ns.length)) ?? []
-        if let last = matches.last { return ns.substring(with: last.range) }
-        return withoutNotes.trimmingCharacters(in: .whitespaces)
+    /// Bold Roman numerals ("창작만화II") come out of OCR as "!", "!!", "!I", "l|"…
+    /// Re-reads such runs by counting the vertical bars actually drawn there.
+    private static func fixRomanNumerals(in line: TextLine, meter: InkMeter) -> String {
+        let text = line.text
+        let barLike: Set<Character> = ["!", "|", "l", "I", "ǀ", "¦"]
+        var result = ""
+        var i = text.startIndex
+        while i < text.endIndex {
+            guard barLike.contains(text[i]) else { result.append(text[i]); i = text.index(after: i); continue }
+            var end = i
+            while end < text.endIndex, barLike.contains(text[end]) { end = text.index(after: end) }
+            let run = text[i..<end]
+            // Only runs with a misread glyph, and never inside a Latin word ("English").
+            let isLatinLower: (Character?) -> Bool = { $0.map { $0.isASCII && $0.isLowercase } ?? false }
+            let prev = i > text.startIndex ? text[text.index(before: i)] : nil
+            let next = end < text.endIndex ? text[end] : nil
+            if run.contains(where: { $0 != "I" }), !isLatinLower(prev), !isLatinLower(next),
+               let bars = meter.barCount(in: line.rect(of: i..<end)) {
+                result += String(repeating: "I", count: bars)
+            } else {
+                result += run
+            }
+            i = end
+        }
+        return result
+    }
+
+    /// Normalizes the many school-specific location styles into a short, consistent
+    /// "건물 호실" form, keeping the building part (it often isn't encoded in the number):
+    ///
+    ///     공150호 → 공150              자1-301 → 자1-301
+    ///     경영관3층1호실 → 경영관 301     북악관11층11호실 → 북악관 1111
+    ///     경영관지하1층7-2호실 → 경영관 B107-2
+    ///     E8호관 310호 → E8호관 310     신공학관 B 110호 → 신공학관 B110
+    ///     가천관-613 → 가천관-613        7504 해양공학관 → 해양공학관 7504
+    ///     정보과학관 21202 (이준호강의실) → 정보과학관 21202
+    ///     화상강의실(가상) → 화상강의실
+    static func compactLocation(from raw: String) -> String {
+        func collapse(_ s: String) -> String {
+            s.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+                .trimmingCharacters(in: .whitespaces)
+        }
+        func replace(_ s: String, _ pattern: String, _ template: String) -> String {
+            s.replacingOccurrences(of: pattern, with: template, options: .regularExpression)
+        }
+
+        // Parenthesized notes go, unless they're all there is.
+        var s = collapse(replace(raw, #"\([^)]*\)?"#, " "))
+        if s.isEmpty { s = collapse(replace(raw, "[()]", " ")) }
+        guard s.contains(where: { $0.isLetter || $0.isNumber }) else { return "" }
+
+        // Uniform dashes, no spaces around them ("가천관 - 613" → "가천관-613").
+        s = replace(s, "[‐-―−~]", "-")
+        s = replace(s, #"\s*-\s*"#, "-")
+
+        // "N층M호(실)" → conventional room number: 3층1호 → 301, 지하1층7-2호 → B107-2.
+        if let regex = try? NSRegularExpression(pattern: #"(지하\s*|B)?(\d{1,2})\s*층\s*(\d+)((?:-\d+)?)\s*호실?"#) {
+            let ns = s as NSString
+            var out = ""
+            var cursor = 0
+            for m in regex.matches(in: s, range: NSRange(location: 0, length: ns.length)) {
+                out += ns.substring(with: NSRange(location: cursor, length: m.range.location - cursor))
+                let basement = m.range(at: 1).location != NSNotFound
+                let floor = ns.substring(with: m.range(at: 2))
+                let room = ns.substring(with: m.range(at: 3))
+                let suffix = ns.substring(with: m.range(at: 4))
+                // A 3+ digit room already carries its floor ("3층 301호").
+                let number = room.count >= 3 ? room : floor + String(repeating: "0", count: 2 - room.count) + room
+                out += (basement ? "B" : "") + number + suffix
+                cursor = m.range.location + m.range.length
+            }
+            out += ns.substring(from: cursor)
+            s = out
+        }
+
+        // Drop the "호/호실" unit after a room number, but not "E8호관" (a building name).
+        s = replace(s, #"(\d)\s*호실?(?![가-힣])"#, "$1")
+        // A lone wing letter belongs to the number: "B 110" → "B110".
+        s = replace(s, #"(?<![A-Za-z0-9])([A-Za-z])\s+(?=\d)"#, "$1")
+        // Separate a spelled-out building name from its number: "경영관301" → "경영관 301".
+        // A single syllable stays attached — it's an abbreviation ("공150", "자1-301").
+        s = replace(s, #"(?<=[가-힣]{2})(?=[A-Za-z]?\d)"#, " ")
+        // Building name first: "7504 해양공학관" → "해양공학관 7504".
+        s = replace(s, #"^([A-Za-z]?\d[\dA-Za-z-]*) ([가-힣][가-힣A-Za-z0-9]*)$"#, "$2 $1")
+        return collapse(s)
     }
 }
 
@@ -444,5 +546,70 @@ nonisolated private struct Bitmap {
     /// White/near-white (block text or a light background).
     static func isWhitish(_ p: (r: Int, g: Int, b: Int)) -> Bool {
         min(p.r, p.g, p.b) >= 215
+    }
+}
+
+/// Measures text glyph heights on a single class-block crop: text pixels are those
+/// far from the block's own color (works for light-on-dark and dark-on-light text).
+nonisolated private struct InkMeter {
+    let bitmap: Bitmap
+    let background: (r: Int, g: Int, b: Int)
+
+    init(_ bitmap: Bitmap) {
+        self.bitmap = bitmap
+        // Text covers a minority of the block, so the per-channel median is the block color.
+        var rs: [Int] = [], gs: [Int] = [], bs: [Int] = []
+        for y in stride(from: 0, to: bitmap.height, by: 3) {
+            for x in stride(from: 0, to: bitmap.width, by: 3) {
+                let p = bitmap.rgb(x, y)
+                rs.append(p.r); gs.append(p.g); bs.append(p.b)
+            }
+        }
+        func median(_ v: [Int]) -> Int { v.isEmpty ? 0 : v.sorted()[v.count / 2] }
+        background = (median(rs), median(gs), median(bs))
+    }
+
+    private func isInk(_ x: Int, _ y: Int) -> Bool {
+        let p = bitmap.rgb(x, y)
+        return abs(p.r - background.r) + abs(p.g - background.g) + abs(p.b - background.b) > 150
+    }
+
+    /// Number of separate full-height vertical bars ("I" strokes) inside `rect`, or nil
+    /// if none. A bar touching the left edge belongs to the previous glyph (e.g. the
+    /// ㅏ of "화") and is ignored.
+    func barCount(in rect: CGRect) -> Int? {
+        let x0 = max(0, Int(rect.minX)), x1 = min(bitmap.width, Int(rect.maxX) + 3)
+        let y0 = max(0, Int(rect.minY)), y1 = min(bitmap.height, Int(rect.maxY) + 1)
+        guard x1 - x0 >= 3, y1 > y0 else { return nil }
+        let columns = (x0..<x1).map { x in (y0..<y1).filter { isInk(x, $0) }.count }
+        guard let tallest = columns.max(), tallest >= 6 else { return nil }
+        let isBar = columns.map { Double($0) >= Double(tallest) * 0.6 }
+
+        var bars = 0
+        var x = 0
+        while x < isBar.count {
+            guard isBar[x] else { x += 1; continue }
+            let start = x
+            while x < isBar.count, isBar[x] { x += 1 }
+            if start > 0 && columns[start - 1] < tallest / 3 && x - start >= 2 { bars += 1 }
+        }
+        return bars > 0 ? bars : nil
+    }
+
+    /// Vertical ink extent of the given glyphs (nil if none / nothing drawn). Only the
+    /// middle of each glyph box is sampled, so neighboring glyphs don't leak in.
+    func inkHeight(of glyphs: [CGRect]) -> CGFloat? {
+        guard let first = glyphs.first else { return nil }
+        let line = glyphs.dropFirst().reduce(first) { $0.union($1) }
+        let y0 = max(0, Int(line.minY) - 2), y1 = min(bitmap.height, Int(line.maxY) + 3)
+        var xs: [Int] = []
+        for g in glyphs {
+            let lo = max(0, Int(g.midX - g.width * 0.3)), hi = min(bitmap.width, Int(g.midX + g.width * 0.3) + 1)
+            if lo < hi { xs.append(contentsOf: lo..<hi) }
+        }
+        guard !xs.isEmpty, y0 < y1 else { return nil }
+        let inkRows = (y0..<y1).filter { y in xs.contains { isInk($0, y) } }
+        guard let top = inkRows.first, let bottom = inkRows.last else { return nil }
+        return CGFloat(bottom - top + 1)
     }
 }
