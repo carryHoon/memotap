@@ -16,7 +16,7 @@ struct MainTabView: View {
     var body: some View {
         TabView(selection: $selection) {
             ScheduleView()
-                .tabItem { Label("시간표", systemImage: "clock") }
+                .tabItem { Label("루틴", systemImage: "clock") }
                 .tag(0)
 
             ContentView()

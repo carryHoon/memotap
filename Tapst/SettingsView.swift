@@ -59,7 +59,7 @@ struct SettingsView: View {
                 // TEMP: 시간표 무료 오픈 중에는 Pro 혜택 목록에서 시간표를 뺀다.
                 Text(store.isPro ? "모든 기능이 열려 있어요"
                      : TapstStorage.scheduleIsFree ? "메모 무제한 · 테마 · 글꼴"
-                     : "메모 무제한 · 요일별 시간표 · 테마 · 글꼴")
+                     : "메모 무제한 · 요일별 루틴 · 테마 · 글꼴")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -89,7 +89,7 @@ struct ConvenienceSettingsView: View {
             Section {
                 Picker("잠금화면 카드", selection: $cardMode) {
                     Text("할일").tag("tasks")
-                    Text("시간표").tag("schedule")
+                    Text("루틴").tag("schedule")
                 }
                 .onChange(of: cardMode) { _, v in
                     // 시간표 requires Pro (unless free); otherwise revert and offer the paywall.
@@ -107,7 +107,7 @@ struct ConvenienceSettingsView: View {
                 if TapstStorage.scheduleIsFree {
                     Text("잠금화면에 표시할 카드를 선택해요.")
                 } else {
-                    Text("잠금화면에 표시할 카드를 선택해요. 시간표는 메모탭 Pro 전용이에요.")
+                    Text("잠금화면에 표시할 카드를 선택해요. 루틴은 메모탭 Pro 전용이에요.")
                 }
             }
 

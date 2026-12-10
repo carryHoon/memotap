@@ -126,7 +126,7 @@
         }
       }
     },
-    "오늘 시간표가 없어요" : {
+    "오늘 루틴이 없어요" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -137,7 +137,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "오늘 시간표가 없어요"
+            "value" : "오늘 루틴이 없어요"
           }
         }
       }

@@ -181,7 +181,7 @@ struct TapstChecklistView: View {
         // dashes fall exactly between consecutive times (n rows → n-1 connectors).
         return VStack(alignment: .leading, spacing: 0) {
             if items.isEmpty {
-                scheduleRow(time: "--:--", text: String(localized: "오늘 시간표가 없어요"),
+                scheduleRow(time: "--:--", text: String(localized: "오늘 루틴이 없어요"),
                             timeCol: timeCol, timeSize: timeSize, textSize: textSize,
                             font: font, dim: true)
             } else {

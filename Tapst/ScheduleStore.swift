@@ -29,32 +29,6 @@ final class ScheduleStore {
         Task { await TapstLiveActivity.refresh() }
     }
 
-    /// Bulk-adds classes recognized from a timetable image. Optionally clears the
-    /// affected weekdays first, and marks them as repeating weekly (a class timetable
-    /// is weekly by nature). Respects the per-day cap; returns how many were skipped.
-    @discardableResult
-    func importClasses(_ classes: [ImportedClass], replacingExisting: Bool) -> Int {
-        let weekdays = Set(classes.map(\.weekday))
-        var all = TapstStorage.loadSchedule()
-        if replacingExisting { all.removeAll { weekdays.contains($0.weekday) } }
-
-        var skipped = 0
-        for c in classes.sorted(by: { $0.minutesOfDay < $1.minutesOfDay }) {
-            let text = c.text.trimmingCharacters(in: .whitespaces)
-            guard !text.isEmpty else { continue }
-            guard all.filter({ $0.weekday == c.weekday }).count < TapstStorage.maxScheduleItems else {
-                skipped += 1
-                continue
-            }
-            all.append(TapstScheduleItem(text: text, hour: c.hour, minute: c.minute, weekday: c.weekday))
-        }
-        TapstStorage.saveSchedule(all)
-        TapstStorage.scheduleWeekdays = Array(Set(TapstStorage.scheduleWeekdays).union(weekdays))
-        reload()
-        Task { await TapstLiveActivity.refresh() }
-        return skipped
-    }
-
     func items(weekday: Int) -> [TapstScheduleItem] {
         items.filter { $0.weekday == weekday }
     }

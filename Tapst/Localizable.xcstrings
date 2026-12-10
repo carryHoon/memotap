@@ -53,7 +53,7 @@
         }
       }
     },
-    "%@ 시간표가 비어 있어요" : {
+    "%@ 루틴이 비어 있어요" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -64,7 +64,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 시간표가 비어 있어요"
+            "value" : "%@ 루틴이 비어 있어요"
           }
         }
       }
@@ -220,22 +220,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "가장 인기 · 월 대비 약 25% 절약"
-          }
-        }
-      }
-    },
-    "가져온 요일은 매주 반복으로 설정돼요. 요일당 최대 %lld개까지 추가돼요." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Imported days are set to repeat weekly. Up to %lld items per day are added."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "가져온 요일은 매주 반복으로 설정돼요. 요일당 최대 %lld개까지 추가돼요."
           }
         }
       }
@@ -563,6 +547,38 @@
         }
       }
     },
+    "루틴" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Routine"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "루틴"
+          }
+        }
+      }
+    },
+    "루틴은 메모탭 Pro 전용이에요" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Routines are a MemoTap Pro feature"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "루틴은 메모탭 Pro 전용이에요"
+          }
+        }
+      }
+    },
     "매주 이 요일마다 잠금화면에 자동으로 표시돼요." : {
       "localizations" : {
         "en" : {
@@ -579,18 +595,18 @@
         }
       }
     },
-    "메모 무제한 · 요일별 시간표 · 테마 · 글꼴" : {
+    "메모 무제한 · 요일별 루틴 · 테마 · 글꼴" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Unlimited memos · timetables · themes · fonts"
+            "value" : "Unlimited memos · routines · themes · fonts"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "메모 무제한 · 요일별 시간표 · 테마 · 글꼴"
+            "value" : "메모 무제한 · 요일별 루틴 · 테마 · 글꼴"
           }
         }
       }
@@ -631,18 +647,18 @@
         }
       }
     },
-    "메모 무제한, 요일별 시간표, 나만의 스타일로." : {
+    "메모 무제한, 요일별 루틴, 나만의 스타일로." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Unlimited memos, daily timetables, your own style."
+            "value" : "Unlimited memos, daily routines, your own style."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "메모 무제한, 요일별 시간표, 나만의 스타일로."
+            "value" : "메모 무제한, 요일별 루틴, 나만의 스타일로."
           }
         }
       }
@@ -1003,22 +1019,6 @@
         }
       }
     },
-    "수업명·강의실" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Class·Room"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "수업명·강의실"
-          }
-        }
-      }
-    },
     "시간" : {
       "localizations" : {
         "en" : {
@@ -1047,70 +1047,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "시간 수정"
-          }
-        }
-      }
-    },
-    "시간표" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Timetable"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "시간표"
-          }
-        }
-      }
-    },
-    "시간표 인식 중…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reading timetable…"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "시간표 인식 중…"
-          }
-        }
-      }
-    },
-    "시간표는 메모탭 Pro 전용이에요" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Timetable is a MemoTap Pro feature"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "시간표는 메모탭 Pro 전용이에요"
-          }
-        }
-      }
-    },
-    "시간표를 인식하지 못했어요" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Couldn't read the timetable"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "시간표를 인식하지 못했어요"
           }
         }
       }
@@ -1227,34 +1163,18 @@
         }
       }
     },
-    "요일과 시간이 함께 보이는 시간표 캡처 이미지를 선택해주세요." : {
+    "요일별 루틴 자동화" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choose a timetable screenshot that shows both the weekdays and the hours."
+            "value" : "Automated daily routines"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "요일과 시간이 함께 보이는 시간표 캡처 이미지를 선택해주세요."
-          }
-        }
-      }
-    },
-    "요일별 시간표 자동화" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Automated daily timetables"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "요일별 시간표 자동화"
+            "value" : "요일별 루틴 자동화"
           }
         }
       }
@@ -1323,22 +1243,6 @@
         }
       }
     },
-    "이미지로 가져오기" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Import Image"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이미지로 가져오기"
-          }
-        }
-      }
-    },
     "이번 다가오는 이 요일에 한 번만 표시돼요." : {
       "localizations" : {
         "en" : {
@@ -1367,22 +1271,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "이용약관"
-          }
-        }
-      }
-    },
-    "인식된 시간표" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recognized Timetable"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "인식된 시간표"
           }
         }
       }
@@ -1534,18 +1422,18 @@
         }
       }
     },
-    "잠금화면에 표시할 카드를 선택해요. 시간표는 메모탭 Pro 전용이에요." : {
+    "잠금화면에 표시할 카드를 선택해요. 루틴은 메모탭 Pro 전용이에요." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choose which card appears on the Lock Screen. Timetable is a MemoTap Pro feature."
+            "value" : "Choose which card appears on the Lock Screen. Routines are a MemoTap Pro feature."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "잠금화면에 표시할 카드를 선택해요. 시간표는 메모탭 Pro 전용이에요."
+            "value" : "잠금화면에 표시할 카드를 선택해요. 루틴은 메모탭 Pro 전용이에요."
           }
         }
       }
@@ -1665,6 +1553,7 @@
       }
     },
     "추가" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -1904,22 +1793,6 @@
         }
       }
     },
-    "해당 요일의 기존 일정 지우기" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Clear existing items on these days"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "해당 요일의 기존 일정 지우기"
-          }
-        }
-      }
-    },
     "헬스 가기" : {
       "localizations" : {
         "en" : {
@@ -1937,6 +1810,7 @@
       }
     },
     "확인" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {

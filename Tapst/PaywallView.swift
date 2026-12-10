@@ -17,7 +17,7 @@ struct PaywallView: View {
     private let accent = Color(red: 0.36, green: 0.56, blue: 0.98)
     private let features: [(icon: String, text: String)] = [
         ("infinity", String(localized: "잠금화면 메모 무제한 생성")),
-        ("clock", String(localized: "요일별 시간표 자동화")),
+        ("clock", String(localized: "요일별 루틴 자동화")),
         ("paintpalette.fill", String(localized: "다양한 테마 지원 (카드·텍스트 색상)")),
         ("textformat", String(localized: "글꼴 · 굵기 선택"))
     ].filter { f in
@@ -72,7 +72,7 @@ struct PaywallView: View {
             // TEMP: 시간표 무료 오픈 중 — 부제에서 시간표를 뺀다.
             Text(TapstStorage.scheduleIsFree
                  ? "메모 무제한, 나만의 스타일로."
-                 : "메모 무제한, 요일별 시간표, 나만의 스타일로.")
+                 : "메모 무제한, 요일별 루틴, 나만의 스타일로.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }

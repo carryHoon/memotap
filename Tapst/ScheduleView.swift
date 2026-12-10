@@ -9,7 +9,6 @@
 //
 
 import SwiftUI
-import PhotosUI
 
 struct ScheduleView: View {
     @Environment(\.scenePhase) private var scenePhase
@@ -29,13 +28,6 @@ struct ScheduleView: View {
     @State private var editText = ""
     @FocusState private var editFocused: Bool
     @State private var timeEditItem: TapstScheduleItem?
-
-    // Import from a timetable screenshot (e.g. 에브리타임).
-    @State private var photoItem: PhotosPickerItem?
-    @State private var isRecognizing = false
-    @State private var importedClasses: [ImportedClass] = []
-    @State private var showImportSheet = false
-    @State private var showImportError = false
 
     // Localized weekday symbols from the system calendar (index 0 == Sunday),
     // so English shows "S M T W T F S" and Korean shows "일 월 화 수 목 금 토".
@@ -66,54 +58,16 @@ struct ScheduleView: View {
                 store.updateTime(item, hour: h, minute: m)
             }
         }
-        .sheet(isPresented: $showImportSheet) {
-            TimetableImportSheet(classes: importedClasses) { classes, replace in
-                withAnimation(.snappy) {
-                    store.importClasses(classes, replacingExisting: replace)
-                    enabledWeekdays = Set(TapstStorage.scheduleWeekdays)
-                    if let firstDay = classes.map(\.weekday).min() { selectedWeekday = firstDay }
-                }
-            }
-        }
-        .alert("시간표를 인식하지 못했어요", isPresented: $showImportError) {
-            Button("확인", role: .cancel) {}
-        } message: {
-            Text("요일과 시간이 함께 보이는 시간표 캡처 이미지를 선택해주세요.")
-        }
-        .onChange(of: photoItem) { _, item in
-            guard let item else { return }
-            Task { await recognize(item) }
-        }
-        .overlay {
-            if isRecognizing {
-                ProgressView("시간표 인식 중…")
-                    .padding(24)
-                    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 20))
-            }
-        }
     }
 
     // MARK: Pro content
 
     private var content: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("시간표")
-                    .font(.system(size: 40, weight: .bold, design: .rounded))
-                    .foregroundStyle(.primary)
-                Spacer()
-                // Secondary entry point: fill the whole week from a timetable screenshot.
-                PhotosPicker(selection: $photoItem, matching: .images) {
-                    Label("이미지로 가져오기", systemImage: "photo.badge.plus")
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .glassEffect(.regular.interactive(), in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .disabled(isRecognizing)
-            }
-            .padding(.top, 8)
+            Text("루틴")
+                .font(.system(size: 40, weight: .bold, design: .rounded))
+                .foregroundStyle(.primary)
+                .padding(.top, 8)
 
             weekdaySelector
             weeklyToggle
@@ -234,7 +188,7 @@ struct ScheduleView: View {
             Image(systemName: "clock.badge.checkmark")
                 .font(.system(size: 44))
                 .foregroundStyle(.secondary)
-            Text("\(weekdayFullNames[selectedWeekday - 1]) 시간표가 비어 있어요")
+            Text("\(weekdayFullNames[selectedWeekday - 1]) 루틴이 비어 있어요")
                 .font(.headline)
                 .foregroundStyle(.primary)
             Text("할 일과 수행할 시간을 입력해\n하루를 시간순으로 정리해보세요.")
@@ -309,7 +263,7 @@ struct ScheduleView: View {
             Image(systemName: "lock.fill")
                 .font(.system(size: 44))
                 .foregroundStyle(.secondary)
-            Text("시간표는 메모탭 Pro 전용이에요")
+            Text("루틴은 메모탭 Pro 전용이에요")
                 .font(.headline)
                 .foregroundStyle(.primary)
             Text("요일별 일정을 시간순으로 잠금화면에\n자동으로 띄우는 기능이에요.")
@@ -355,108 +309,6 @@ struct ScheduleView: View {
 
     private func timeLabel(_ item: TapstScheduleItem) -> String {
         tapstTimeString(hour: item.hour, minute: item.minute)
-    }
-
-    /// Loads the picked image and runs the OCR parser off the main thread,
-    /// then shows the editable preview.
-    private func recognize(_ item: PhotosPickerItem) async {
-        isRecognizing = true
-        defer {
-            isRecognizing = false
-            photoItem = nil // allow picking the same image again
-        }
-        guard let data = try? await item.loadTransferable(type: Data.self),
-              let classes = try? await Task.detached(priority: .userInitiated, operation: {
-                  try TimetableImageParser.parse(imageData: data)
-              }).value else {
-            showImportError = true
-            return
-        }
-        importedClasses = classes
-        showImportSheet = true
-    }
-}
-
-// MARK: - Import preview sheet
-
-/// Shows the classes recognized from a timetable image, grouped by weekday, so the
-/// user can fix text/times or drop rows before adding them to the timetable.
-private struct TimetableImportSheet: View {
-    let onImport: ([ImportedClass], Bool) -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var classes: [ImportedClass]
-    @State private var replaceExisting = true
-
-    private let weekdayFullNames = Calendar.current.standaloneWeekdaySymbols
-
-    init(classes: [ImportedClass], onImport: @escaping ([ImportedClass], Bool) -> Void) {
-        self.onImport = onImport
-        _classes = State(initialValue: classes)
-    }
-
-    private var weekdays: [Int] { Array(Set(classes.map(\.weekday))).sorted() }
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    Toggle("해당 요일의 기존 일정 지우기", isOn: $replaceExisting)
-                } footer: {
-                    Text("가져온 요일은 매주 반복으로 설정돼요. 요일당 최대 \(TapstStorage.maxScheduleItems)개까지 추가돼요.")
-                }
-
-                ForEach(weekdays, id: \.self) { wd in
-                    let ids = classes.filter { $0.weekday == wd }.map(\.id)
-                    Section(weekdayFullNames[wd - 1]) {
-                        ForEach(ids, id: \.self) { id in
-                            if let i = classes.firstIndex(where: { $0.id == id }) {
-                                row($classes[i])
-                            }
-                        }
-                        .onDelete { offsets in
-                            let removed = Set(offsets.map { ids[$0] })
-                            classes.removeAll { removed.contains($0.id) }
-                        }
-                    }
-                }
-            }
-            .navigationTitle("인식된 시간표")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("취소") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("추가") {
-                        onImport(classes, replaceExisting)
-                        dismiss()
-                    }
-                    .disabled(classes.isEmpty)
-                }
-            }
-        }
-    }
-
-    private func row(_ c: Binding<ImportedClass>) -> some View {
-        HStack(spacing: 12) {
-            DatePicker("", selection: timeBinding(c), displayedComponents: .hourAndMinute)
-                .labelsHidden()
-            TextField("수업명·강의실", text: c.text)
-        }
-    }
-
-    private func timeBinding(_ c: Binding<ImportedClass>) -> Binding<Date> {
-        Binding(
-            get: {
-                Calendar.current.date(bySettingHour: c.wrappedValue.hour, minute: c.wrappedValue.minute,
-                                      second: 0, of: Date()) ?? Date()
-            },
-            set: { date in
-                let comps = Calendar.current.dateComponents([.hour, .minute], from: date)
-                c.wrappedValue.hour = comps.hour ?? 0
-                c.wrappedValue.minute = comps.minute ?? 0
-            }
-        )
     }
 }
 
