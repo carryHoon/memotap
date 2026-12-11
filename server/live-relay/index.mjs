@@ -43,10 +43,13 @@ const SOURCE = 'tapst.relay';
 const ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const TOKEN_RE = /^[0-9a-f]{64,400}$/;
 
-// Shown when the system starts the new card (Apple requires an alert for push starts).
+// Apple requires an alert for push starts, but the hand-off should feel like the
+// card simply never went away — so it plays a bundled 0.5 s silent sound
+// (Tapst/relay_silence.caf) instead of the default chime.
+const SILENT_SOUND = 'relay_silence.caf';
 const ALERTS = {
-  ko: { title: '메모탭', body: '잠금화면 카드를 이어서 보여드려요.' },
-  en: { title: 'MemoTap', body: 'Keeping your Lock Screen card up.' },
+  ko: { title: '메모탭', body: '잠금화면 카드를 이어서 보여드려요.', sound: SILENT_SOUND },
+  en: { title: 'MemoTap', body: 'Keeping your Lock Screen card up.', sound: SILENT_SOUND },
 };
 
 const scheduler = new SchedulerClient({});

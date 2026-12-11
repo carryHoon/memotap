@@ -21,7 +21,7 @@ enum TapstLiveRelay {
     /// Lambda Function URL of the relay server. Empty = relay off, and the app
     /// behaves exactly as before. Not a secret (it ships inside the app binary);
     /// the server validates every request instead.
-    private static let endpoint = ""
+    private static let endpoint = "https://zihyhpvm3hc5hvjdgvsacn5esa0fjvpr.lambda-url.ap-northeast-2.on.aws/"
 
     private static let tokenKey = "tapst.relay.token"
     private static let installIDKey = "tapst.relay.installID"
