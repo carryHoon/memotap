@@ -16,6 +16,7 @@
 
 import Foundation
 import ActivityKit
+import UIKit
 
 enum TapstLiveRelay {
     /// Lambda Function URL of the relay server. Empty = relay off, and the app
@@ -53,7 +54,19 @@ enum TapstLiveRelay {
                 await TapstLiveActivity.refresh()
             }
         }
+
+        // Whenever the app comes forward, quietly swap an aging card for a fresh
+        // one. People who open the app at least every few hours then never see
+        // the relay's push hand-off (which iOS shows as a banner).
+        Task {
+            for await _ in NotificationCenter.default.notifications(named: UIApplication.didBecomeActiveNotification) {
+                await TapstLiveActivity.renewIfOlder(than: renewAfter)
+            }
+        }
     }
+
+    /// Card age after which opening the app silently replaces it.
+    private static let renewAfter: TimeInterval = 2 * 60 * 60
 
     /// Tells the server what to do for this install: keep relaying (a card is
     /// live) or stop (no card — e.g. '할 일이 없으면 숨기기' ended it). Skips the

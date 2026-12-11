@@ -624,6 +624,35 @@ enum TapstLiveActivity {
         }
     }
 
+    /// Swaps the card for a fresh one when it's older than `age`. Only works in the
+    /// foreground, where starting a card needs no alert — so this restarts
+    /// ActivityKit's 8-hour clock silently and the relay server (which must start
+    /// cards by push, with a visible alert) rarely has to step in.
+    static func renewIfOlder(than age: TimeInterval) async {
+        guard ActivityAuthorizationInfo().areActivitiesEnabled,
+              let started = TapstStorage.activityStartedAt,
+              Date().timeIntervalSince(started) > age,
+              Activity<TapstActivityAttributes>.activities.contains(where: {
+                  $0.activityState == .active || $0.activityState == .stale
+              }) else { return }
+        let content = ActivityContent(
+            state: TapstActivityAttributes.ContentState.current(tasks: TapstStorage.load()),
+            staleDate: TapstStorage.lockScreenCardMode == "schedule" ? nextMidnight() : nil
+        )
+        do {
+            // Start the new card first so the Lock Screen is never left empty.
+            let activity = try Activity.request(attributes: TapstActivityAttributes(), content: content)
+            TapstStorage.currentActivityID = activity.id
+            TapstStorage.activityStartedAt = Date()
+        } catch {
+            print("TAPST_LA: renew failed: \(error)")
+            return
+        }
+        // Ends the old card (the new one ranks newest) and syncs the new start
+        // time to the relay, which pushes its next hand-off out by 7.5 hours.
+        await refresh()
+    }
+
     /// Orders cards by start: a relay-started card by its pushed start time, the
     /// tracked card by its recorded start, anything else as oldest.
     private static func startRank(_ activity: Activity<TapstActivityAttributes>) -> Double {

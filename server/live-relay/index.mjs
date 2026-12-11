@@ -14,7 +14,9 @@
 // Secrets live only in Lambda environment variables — never commit them:
 //   APNS_KEY_ID, APNS_TEAM_ID, APNS_PRIVATE_KEY_BASE64 (base64 of the .p8 file),
 //   SCHEDULER_ROLE_ARN, BUNDLE_ID (default com.carryHoon.Tapst),
-//   RELAY_INTERVAL_MINUTES (default 450 = 7.5h; lower it only for testing).
+//   RELAY_INTERVAL_MINUTES (default 450 = 7.5h; lower it only for testing),
+//   RELAY_ALERT ("on" default | "off" — send the start push without an alert,
+//   so the hand-off can't drop down as a banner; see sendStartPush).
 
 import http2 from 'node:http2';
 import crypto from 'node:crypto';
@@ -32,6 +34,7 @@ const {
   SCHEDULER_ROLE_ARN,
   BUNDLE_ID = 'com.carryHoon.Tapst',
   RELAY_INTERVAL_MINUTES = '450',
+  RELAY_ALERT = 'on',
 } = process.env;
 
 const RELAY_INTERVAL_MS = Number(RELAY_INTERVAL_MINUTES) * 60_000;
@@ -216,17 +219,18 @@ const base64url = (input) => Buffer.from(input).toString('base64url');
 function sendStartPush({ token, mode, lang, env }, now) {
   const host = env === 'sandbox' ? 'https://api.sandbox.push.apple.com' : 'https://api.push.apple.com';
   const nowSec = Math.floor(now / 1000);
-  const payload = JSON.stringify({
-    aps: {
-      timestamp: nowSec,
-      event: 'start',
-      // Minimal state — the woken app replaces it with the real card content.
-      'content-state': { tasks: [], mode, relayStartedAt: nowSec },
-      'attributes-type': 'TapstActivityAttributes',
-      attributes: {},
-      alert: ALERTS[lang] ?? ALERTS.en,
-    },
-  });
+  const aps = {
+    timestamp: nowSec,
+    event: 'start',
+    // Minimal state — the woken app replaces it with the real card content.
+    'content-state': { tasks: [], mode, relayStartedAt: nowSec },
+    'attributes-type': 'TapstActivityAttributes',
+    attributes: {},
+  };
+  // Apple documents the alert as required for push starts, yet it is what makes
+  // the hand-off show as a banner. RELAY_ALERT=off tries starting without it.
+  if (RELAY_ALERT !== 'off') aps.alert = ALERTS[lang] ?? ALERTS.en;
+  const payload = JSON.stringify({ aps });
 
   return new Promise((resolve) => {
     let settled = false;
